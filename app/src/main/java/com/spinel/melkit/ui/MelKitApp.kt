@@ -730,7 +730,7 @@ private fun SettingsScreen(notificationsEnabled: Boolean, configureNotifications
     }
     Surface(shape = RoundedCornerShape(20.dp), color = MelkitSurface) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(stringResource(R.string.setup_notifications_title))
+            SectionLabel(R.string.setup_notifications_title)
             MutedText(R.string.setup_notifications_body)
             TextButton(onClick = configureNotifications) {
                 Text(stringResource(if (notificationsEnabled) R.string.setup_notifications_manage else R.string.setup_notifications_enable))
