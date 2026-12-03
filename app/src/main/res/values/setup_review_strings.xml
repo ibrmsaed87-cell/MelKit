@@ -1,0 +1,10 @@
+<resources>
+    <string name="setup_install">Install Shizuku</string>
+    <string name="setup_install_body">Install Shizuku from Google Play. You need it to access Melon Sandbox files, not to open bundles.</string>
+    <string name="setup_open_body">Open Shizuku and start its service. Then come back to MelKit.</string>
+    <string name="setup_connect_body">Shizuku is running. Connect and allow MelKit access when asked.</string>
+    <string name="setup_notifications_title">Update notifications</string>
+    <string name="setup_notifications_body">Get notified about new MelKit versions. All features work without notifications.</string>
+    <string name="setup_notifications_enable">Enable notifications</string>
+    <string name="setup_notifications_manage">Manage notifications</string>
+</resources>

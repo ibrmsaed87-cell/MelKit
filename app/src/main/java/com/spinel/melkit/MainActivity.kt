@@ -3,6 +3,9 @@ package com.spinel.melkit
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.content.ActivityNotFoundException
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -15,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.spinel.melkit.share.MelKitShareService
 import com.spinel.melkit.ui.MelKitApp
@@ -28,8 +32,10 @@ class MainActivity : AppCompatActivity() {
     private val ads by lazy { AdManager.get(this) }
     private var shareRequest by mutableIntStateOf(0)
     private var notificationPermissionPending = false
+    private var notificationsEnabled by mutableStateOf(false)
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationPermissionPending = false
+        notificationsEnabled = PushNotifications.allowed(this)
         // Resume consent work, but never create a delayed app-open opportunity.
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) ads.onResume(this, false)
     }
@@ -43,19 +49,39 @@ class MainActivity : AppCompatActivity() {
             statusBarStyle = SystemBarStyle.dark(0xFF101513.toInt()),
             navigationBarStyle = SystemBarStyle.dark(0xFF101513.toInt()),
         )
-        setContent { MelKitTheme { MelKitApp(shareRequest) } }
+        notificationsEnabled = PushNotifications.allowed(this)
+        setContent {
+            MelKitTheme { MelKitApp(shareRequest, notificationsEnabled, ::configureNotifications) }
+        }
         val fromNotification = intent.action == PushNotifications.OPEN || intent.hasExtra("google.message_id") || intent.hasExtra("gcm.message_id")
         if (fromNotification) ads.suppressExternalReturn()
-        val notificationTap = savedInstanceState == null && NotificationNavigation.consume(this, intent)
-        val preferences = getSharedPreferences("notifications", MODE_PRIVATE)
-        if (!notificationTap && Build.VERSION.SDK_INT >= 33 && !preferences.getBoolean("permission_asked", false)) {
-            // Record first normal launch even when permission was already granted.
-            preferences.edit().putBoolean("permission_asked", true).apply()
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (savedInstanceState == null) NotificationNavigation.consume(this, intent)
+    }
+
+    private fun configureNotifications() {
+        if (notificationPermissionPending) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val preferences = getSharedPreferences("notifications", MODE_PRIVATE)
+            if (!preferences.getBoolean("asked_from_settings", false) ||
+                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            ) {
+                preferences.edit().putBoolean("asked_from_settings", true).apply()
                 notificationPermissionPending = true
                 ads.suppressExternalReturn()
                 notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
             }
+        }
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        val settings = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else appDetails
+        try {
+            startActivity(settings)
+        } catch (_: ActivityNotFoundException) {
+            if (settings !== appDetails) runCatching { startActivity(appDetails) }
         }
     }
 
@@ -71,6 +97,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        notificationsEnabled = PushNotifications.allowed(this)
         ads.onResume(this, notificationPermissionPending)
     }
 

@@ -279,11 +279,17 @@ internal fun DirectShareScreen(model: ShareViewModel, library: GameLibraryViewMo
                             ShareCard(R.string.bundle_import, R.string.bundle_open_help) {
                                 OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !pageState.busy, onClick = {
                                     model.clearFeedback()
-                                    bundleSource.launch(arrayOf("*/*"))
+                                    bundleSource.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/x-zip"))
                                 }) {
                                     Icon(Icons.Outlined.FolderOpen, null)
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.bundle_import))
+                                }
+                                TextButton(modifier = Modifier.fillMaxWidth(), enabled = !pageState.busy, onClick = {
+                                    model.clearFeedback()
+                                    bundleSource.launch(arrayOf("*/*"))
+                                }) {
+                                    Text(stringResource(R.string.bundle_picker_show_all_files))
                                 }
                             }
                         }

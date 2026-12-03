@@ -1,0 +1,10 @@
+<resources>
+    <string name="setup_install">تثبيت Shizuku</string>
+    <string name="setup_install_body">ثبّت Shizuku من Google Play للوصول إلى ملفات Melon Sandbox. لا تحتاج إليه لفتح الحزم.</string>
+    <string name="setup_open_body">افتح Shizuku وشغّل خدمته، ثم ارجع إلى MelKit.</string>
+    <string name="setup_connect_body">Shizuku يعمل الآن. اضغط على ربط ملفات اللعبة واسمح لـ MelKit بالوصول عند الطلب.</string>
+    <string name="setup_notifications_title">إشعارات التحديث</string>
+    <string name="setup_notifications_body">تلقَّ إشعارًا عند صدور نسخة جديدة من MelKit. كل وظائف التطبيق تعمل دون تفعيل الإشعارات.</string>
+    <string name="setup_notifications_enable">تفعيل الإشعارات</string>
+    <string name="setup_notifications_manage">إدارة الإشعارات</string>
+</resources>

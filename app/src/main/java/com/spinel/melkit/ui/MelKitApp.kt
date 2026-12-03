@@ -3,6 +3,7 @@ package com.spinel.melkit.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -121,6 +122,7 @@ import com.spinel.melkit.storage.FileScanViewModel
 import com.spinel.melkit.storage.LibraryOrganizationViewModel
 import com.spinel.melkit.storage.LibraryCoversViewModel
 import kotlinx.coroutines.flow.first
+import rikka.shizuku.Shizuku
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -150,10 +152,11 @@ private val features = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MelKitApp(shareRequest: Int = 0) {
+fun MelKitApp(shareRequest: Int, notificationsEnabled: Boolean, configureNotifications: () -> Unit) {
     val context = LocalContext.current
     val libraryModel: GameLibraryViewModel = viewModel()
     val libraryState by libraryModel.state.collectAsState()
+    val setupAction = rememberShizukuAction(libraryState.connected)
     val savedModel: SavedCopiesViewModel = viewModel()
     val savedState by savedModel.state.collectAsState()
     val vaultModel: ModVaultViewModel = viewModel()
@@ -308,9 +311,9 @@ fun MelKitApp(shareRequest: Int = 0) {
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         when (route) {
-                            "home" -> HomeScreen(navigate, libraryState, profilesState, profilesModel, libraryModel, savedState, savedModel)
+                            "home" -> HomeScreen(navigate, libraryState, profilesState, profilesModel, libraryModel, savedState, savedModel, setupAction)
                             "tools" -> ToolsScreen(toolsTab, { toolsTab = it }, navigate)
-                            "settings" -> SettingsScreen()
+                            "settings" -> SettingsScreen(notificationsEnabled, configureNotifications)
                             "shizuku" -> ShizukuScreen()
                             "thumbnails" -> {
                                 Text(stringResource(R.string.cover_tool_help))
@@ -348,14 +351,17 @@ fun MelKitApp(shareRequest: Int = 0) {
             title = { Text(stringResource(R.string.library_connect)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(issueText(issue)))
+                    Text(stringResource(if (setupAction == ShizukuSetupAction.INSTALL) R.string.setup_install_body else issueText(issue)))
                     TextButton(onClick = { libraryModel.dismissConnectionNotice(); navigate("shizuku") }) {
                         Text(stringResource(R.string.shizuku_guide))
                     }
                 }
             }, confirmButton = {
-                TextButton(onClick = { libraryModel.dismissConnectionNotice(); openShizuku(context) }) {
-                    Text(stringResource(R.string.open_shizuku))
+                TextButton(onClick = {
+                    libraryModel.dismissConnectionNotice()
+                    if (shizukuInstalled(context)) openShizuku(context) else installShizuku(context)
+                }) {
+                    Text(stringResource(if (setupAction == ShizukuSetupAction.INSTALL) R.string.setup_install else R.string.open_shizuku))
                 }
             }, dismissButton = {
                 TextButton(onClick = libraryModel::dismissConnectionNotice) { Text(stringResource(R.string.saved_cancel)) }
@@ -365,7 +371,8 @@ fun MelKitApp(shareRequest: Int = 0) {
 
 @Composable
 private fun HomeScreen(navigate: (String) -> Unit, state: GameLibraryState, profiles: ModProfilesState,
-    profilesModel: ModProfilesViewModel, library: GameLibraryViewModel, backups: SavedCopiesState, saved: SavedCopiesViewModel) {
+    profilesModel: ModProfilesViewModel, library: GameLibraryViewModel, backups: SavedCopiesState, saved: SavedCopiesViewModel,
+    setupAction: ShizukuSetupAction) {
     val context = LocalContext.current
     val connected = state.connected
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -389,7 +396,37 @@ private fun HomeScreen(navigate: (String) -> Unit, state: GameLibraryState, prof
         Text(stringResource(R.string.dashboard), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         MutedText(R.string.tagline)
     }
-    MmixCompanionCard()
+    Surface(shape = RoundedCornerShape(20.dp), color = MelkitSurface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(if (connected) R.string.library_connected else R.string.library_connect_title), fontWeight = FontWeight.Bold)
+            Text(stringResource(when (setupAction) {
+                ShizukuSetupAction.INSTALL -> R.string.setup_install_body
+                ShizukuSetupAction.OPEN -> R.string.setup_open_body
+                ShizukuSetupAction.CONNECT -> R.string.setup_connect_body
+                ShizukuSetupAction.BROWSE -> R.string.library_ready_body
+            }))
+            FilledTonalButton(enabled = !state.busy, onClick = {
+                when (currentShizukuAction(context, connected)) {
+                    ShizukuSetupAction.INSTALL -> installShizuku(context)
+                    ShizukuSetupAction.OPEN -> openShizuku(context)
+                    ShizukuSetupAction.CONNECT -> library.connect()
+                    ShizukuSetupAction.BROWSE -> { library.browse(""); navigate("library") }
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(when (setupAction) {
+                    ShizukuSetupAction.INSTALL -> R.string.setup_install
+                    ShizukuSetupAction.OPEN -> R.string.open_shizuku
+                    ShizukuSetupAction.CONNECT -> R.string.library_connect_title
+                    ShizukuSetupAction.BROWSE -> R.string.library_browse
+                }))
+            }
+            if (setupAction == ShizukuSetupAction.BROWSE) {
+                TextButton(enabled = !state.busy, onClick = library::refreshCounts) { Text(stringResource(R.string.library_refresh)) }
+            } else {
+                TextButton(onClick = { navigate("shizuku") }) { Text(stringResource(R.string.shizuku_guide)) }
+            }
+        }
+    }
     Surface(shape = RoundedCornerShape(22.dp), color = MelkitSurface) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.your_library), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -410,24 +447,6 @@ private fun HomeScreen(navigate: (String) -> Unit, state: GameLibraryState, prof
             }
         }
     }
-    Surface(shape = RoundedCornerShape(20.dp), color = MelkitSurface) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(if (connected) R.string.library_connected else R.string.library_connect_title), fontWeight = FontWeight.Bold)
-            Text(stringResource(if (connected) R.string.library_ready_body else R.string.library_connect_body))
-            FilledTonalButton(enabled = !state.busy, onClick = {
-                if (connected) library.browse("") else library.connect()
-                navigate("library")
-            }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.library_browse)) }
-            ActionButtons(listOf(
-                ActionButton(stringResource(if (connected) R.string.library_refresh else R.string.library_connect),
-                    Icons.Outlined.Refresh, enabled = !state.busy, onClick = library::connect),
-                ActionButton(stringResource(R.string.open_shizuku), Icons.Outlined.OpenInNew,
-                    onClick = { openShizuku(context) }),
-                ActionButton(stringResource(R.string.library_help), Icons.Outlined.HelpOutline,
-                    onClick = { navigate("shizuku") }),
-            ), maxColumns = 3)
-        }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ActionCard(R.string.backup_action, R.string.backup_subtitle, Icons.Outlined.Archive,
@@ -442,6 +461,7 @@ private fun HomeScreen(navigate: (String) -> Unit, state: GameLibraryState, prof
                 { navigate("scanner") }, Modifier.weight(1f))
         }
     }
+    MmixCompanionCard()
     SectionLabel(R.string.current_profile)
     val profileSummary = when {
         !connected -> stringResource(R.string.profile_home_connect)
@@ -679,13 +699,13 @@ private fun ShizukuScreen() {
     }
     ToolText(R.string.shizuku_first_title, R.string.shizuku_first_body)
     ToolText(R.string.shizuku_later_title, R.string.shizuku_later_body)
-    FilledTonalButton(onClick = { openExternal(context, "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api") }) {
+    FilledTonalButton(onClick = { installShizuku(context) }) {
         Text(stringResource(R.string.official_download))
     }
 }
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(notificationsEnabled: Boolean, configureNotifications: () -> Unit) {
     val context = LocalContext.current
     val language = ConfigurationCompat.getLocales(context.resources.configuration)[0]?.language ?: "en"
     SectionLabel(R.string.language)
@@ -705,6 +725,15 @@ private fun SettingsScreen() {
                     RadioButton(selected = language == code, onClick = null)
                     Text(stringResource(label))
                 }
+            }
+        }
+    }
+    Surface(shape = RoundedCornerShape(20.dp), color = MelkitSurface) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(stringResource(R.string.setup_notifications_title))
+            MutedText(R.string.setup_notifications_body)
+            TextButton(onClick = configureNotifications) {
+                Text(stringResource(if (notificationsEnabled) R.string.setup_notifications_manage else R.string.setup_notifications_enable))
             }
         }
     }
@@ -746,6 +775,54 @@ private fun mmixLaunchIntent(context: Context): Intent? = try {
     context.packageManager.getLaunchIntentForPackage(MMIX_PACKAGE)
 } catch (_: SecurityException) {
     null
+}
+
+private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+private const val SHIZUKU_PLAY_URL = "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api"
+
+@Suppress("DEPRECATION")
+private fun shizukuInstalled(context: Context): Boolean = try {
+    context.packageManager.getApplicationInfo(SHIZUKU_PACKAGE, 0)
+    true
+} catch (_: PackageManager.NameNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
+private fun currentShizukuAction(context: Context, connected: Boolean): ShizukuSetupAction =
+    ShizukuSetupAction.resolve(shizukuInstalled(context), runCatching { Shizuku.pingBinder() }.getOrDefault(false), connected)
+
+@Composable
+private fun rememberShizukuAction(connected: Boolean): ShizukuSetupAction {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var action by remember(context, connected) { mutableStateOf(currentShizukuAction(context, connected)) }
+    DisposableEffect(context, lifecycleOwner, connected) {
+        fun refresh() { action = currentShizukuAction(context, connected) }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        val received = Shizuku.OnBinderReceivedListener { refresh() }
+        val dead = Shizuku.OnBinderDeadListener { refresh() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        Shizuku.addBinderReceivedListenerSticky(received)
+        Shizuku.addBinderDeadListener(dead)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            Shizuku.removeBinderReceivedListener(received)
+            Shizuku.removeBinderDeadListener(dead)
+        }
+    }
+    return action
+}
+
+private fun installShizuku(context: Context) {
+    val play = Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_PLAY_URL)).setPackage("com.android.vending")
+    if (startCompanionActivity(context, play)) return
+    if (!startCompanionActivity(context, Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_PLAY_URL)))) {
+        Toast.makeText(context, R.string.open_link_error, Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun openMmixOrStore(context: Context) {
