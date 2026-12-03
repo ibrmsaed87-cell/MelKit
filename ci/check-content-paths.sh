@@ -6,6 +6,7 @@ javac -encoding UTF-8 -d "$melkit_test_dir" \
   app/src/main/java/com/spinel/melkit/storage/ContentPaths.java \
   app/src/main/java/com/spinel/melkit/storage/ContentCounts.java \
   app/src/main/java/com/spinel/melkit/push/PlayStoreLinks.java \
+  app/src/main/java/com/spinel/melkit/ads/AdPlacement.java \
   app/src/main/java/com/spinel/melkit/ads/AdPolicy.java \
   app/src/main/java/com/spinel/melkit/ads/AdLoadPolicy.java \
   app/src/main/java/com/spinel/melkit/storage/ExportPaths.java \

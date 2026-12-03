@@ -179,6 +179,10 @@ internal fun DirectShareScreen(model: ShareViewModel, library: GameLibraryViewMo
     val returnPage = if (!bundles && page == "contents") "history" else entryPage
     val goBack: () -> Boolean = {
         when {
+            pageState.busy && pageState.batchRestore?.finished == false -> {
+                model.stopRestore()
+                true
+            }
             pageState.busy || transfer.active -> true
             editingCover -> { editingCover = false; true }
             page == "review" -> { model.clearFeedback(); pickReturn = entryPage; page = "pick"; true }

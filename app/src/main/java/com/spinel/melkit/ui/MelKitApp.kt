@@ -230,8 +230,11 @@ fun MelKitApp(shareRequest: Int = 0) {
     }
 
     BackHandler(enabled = fileWork) {
-        if (bundlePage.batchRestore?.finished == false) bundleModel.stopRestore()
-        else Toast.makeText(context, R.string.operation_in_progress, Toast.LENGTH_SHORT).show()
+        when {
+            route == "bundles" && bundlePage.busy && bundlePage.batchRestore?.finished == false -> bundleModel.stopRestore()
+            route == "share" && sharePage.busy && sharePage.batchRestore?.finished == false -> shareModel.stopRestore()
+            else -> Toast.makeText(context, R.string.operation_in_progress, Toast.LENGTH_SHORT).show()
+        }
     }
 
     Scaffold(

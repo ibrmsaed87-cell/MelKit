@@ -462,7 +462,7 @@ internal class ShareViewModel(application: Application) : AndroidViewModel(appli
             if (results.size < files.size) mutableState.update { it.copy(exportResults = results.toMap()) }
         }
         val publish = { mutableState.update { it.copy(exportResults = results.toMap()) } }
-        if (results.isNotEmpty() && results.values.all { it == "ok" }) AdManager.get(context).afterTask(AdPlacement.BACKUP, publish)
+        if (results.isNotEmpty() && results.values.all { it == "ok" }) AdManager.get(context).afterTask(AdPlacement.DOWNLOAD_EXPORT, publish)
         else publish()
     }
 
@@ -585,7 +585,7 @@ internal class ShareViewModel(application: Application) : AndroidViewModel(appli
         }
     fun save(item: ReceivedFile) = run {
         val path = saveVerified(item)
-        AdManager.get(context).afterTask(AdPlacement.BACKUP) {
+        AdManager.get(context).afterTask(AdPlacement.DOWNLOAD_EXPORT) {
             mutableState.update { it.copy(saved = true, savedPath = path) }
         }
     }

@@ -30,11 +30,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
-enum class AdPlacement(vararg val routes: String) {
-    BACKUP("library", "share"), RESTORE("backups", "bundles", "share"),
-    BUNDLE("bundles", "share"), PROFILE("profiles"), MOD("toggles"), CLEAN("scanner"), SCAN("scanner")
-}
-
 /** Main-thread coordinator. Ads never own or retry a file transaction. */
 class AdManager private constructor(context: Context) {
     private val app = context.applicationContext
@@ -147,8 +142,16 @@ class AdManager private constructor(context: Context) {
         policy.completedTask()
         val owner = activity.get()
         val ad = interstitial?.takeIf { fresh(interstitialLoadedAt, 60 * 60_000L) }
-        if (owner == null || ad == null || route !in placement.routes || !breakAllowed ||
-            !policy.interstitialEligible(now()) || !canShow(owner)) {
+        val skip = when {
+            owner == null -> "no_host"
+            ad == null -> "not_ready"
+            !placement.allows(route) -> "wrong_screen"
+            !breakAllowed -> "break_blocked"
+            else -> policy.interstitialBlockReason(now())?.name
+                ?: if (!canShow(owner)) "host_unavailable" else null
+        }
+        if (skip != null || owner == null || ad == null) {
+            if (BuildConfig.TEST_ADS) Log.d(TAG, "Interstitial ${placement.name} skipped: $skip")
             result()
             preload()
             return
@@ -270,7 +273,10 @@ class AdManager private constructor(context: Context) {
                 persistLimits()
             }
             override fun onAdDismissedFullScreenContent() = finishPresentation(id)
-            override fun onAdFailedToShowFullScreenContent(error: AdError) = finishPresentation(id)
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                if (BuildConfig.TEST_ADS) Log.d(TAG, "Ad show failed, SDK code=${error.code}, appOpen=$isOpen")
+                finishPresentation(id)
+            }
         }
         try { show(callback) }
         catch (_: RuntimeException) { finishPresentation(id) }

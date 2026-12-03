@@ -37,10 +37,19 @@ public final class AdPolicy {
         if (completedTasks < Integer.MAX_VALUE) completedTasks++;
     }
 
-    public boolean interstitialEligible(long now) {
+    public enum InterstitialBlock { INCOMPLETE_TASK, NOT_ENOUGH_ACTIONS, COOLDOWN, SESSION_CAP }
+
+    public InterstitialBlock interstitialBlockReason(long now) {
         prune(now);
-        return completedTasks >= 1 && userActions >= 2 && gapPassed(now) &&
-                interstitials.size() < MAX_INTERSTITIALS;
+        if (completedTasks < 1) return InterstitialBlock.INCOMPLETE_TASK;
+        if (userActions < 2) return InterstitialBlock.NOT_ENOUGH_ACTIONS;
+        if (!gapPassed(now)) return InterstitialBlock.COOLDOWN;
+        if (interstitials.size() >= MAX_INTERSTITIALS) return InterstitialBlock.SESSION_CAP;
+        return null;
+    }
+
+    public boolean interstitialEligible(long now) {
+        return interstitialBlockReason(now) == null;
     }
 
     public boolean appOpenEligible(long now) {

@@ -1,4 +1,6 @@
 import com.spinel.melkit.ads.AdPolicy;
+import com.spinel.melkit.ads.AdPlacement;
+import com.spinel.melkit.ads.AdPolicy.InterstitialBlock;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,7 +16,28 @@ public final class AdPolicyCheck {
     private static void task(AdPolicy p) { actions(p); p.completedTask(); }
 
     public static void main(String[] args) {
+        check(AdPlacement.DOWNLOAD_EXPORT.allows("bundles"), "Bundle saves can present at their natural break");
+        check(AdPlacement.DOWNLOAD_EXPORT.allows("share"), "Shared-file downloads keep their existing natural break");
+        check(!AdPlacement.DOWNLOAD_EXPORT.allows("library"), "Export does not expand to unrelated library tasks");
+        check(!AdPlacement.DOWNLOAD_EXPORT.allows("home"), "Export cannot present on Home");
+        check(!AdPlacement.DOWNLOAD_EXPORT.allows(null), "No route fails closed");
+        check(AdPlacement.BACKUP.allows("library") && AdPlacement.BACKUP.allows("share")
+                && !AdPlacement.BACKUP.allows("bundles"), "Other backup placements stay unchanged");
+
         AdPolicy p = empty();
+        check(p.interstitialBlockReason(START) == InterstitialBlock.INCOMPLETE_TASK, "Missing task reason");
+        p.completedTask();
+        check(p.interstitialBlockReason(START) == InterstitialBlock.NOT_ENOUGH_ACTIONS, "Missing interactions reason");
+        actions(p);
+        check(p.interstitialBlockReason(START) == null, "No blocker for a valid break");
+        p.shown(false, START);
+        task(p);
+        check(p.interstitialBlockReason(START + 49_999) == InterstitialBlock.COOLDOWN, "Cooldown reason");
+        p = new AdPolicy(1, START, 0, List.of(START - 500L, START - 250L, START));
+        task(p);
+        check(p.interstitialBlockReason(START + 50_000) == InterstitialBlock.SESSION_CAP, "Rolling cap reason");
+
+        p = empty();
         check(!p.interstitialEligible(START), "Navigation and elapsed time alone are not opportunities");
         p.normalForeground();
         actions(p);
