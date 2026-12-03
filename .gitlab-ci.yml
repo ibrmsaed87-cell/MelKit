@@ -1,3 +1,10 @@
+spec:
+  inputs:
+    android_build_mode:
+      description: Default uses the existing build configuration. Choose live-apk-only for a signed APK without an AAB.
+      options: ['default', 'live-apk-only']
+      default: 'default'
+---
 stages:
   - validate
   - build
@@ -66,7 +73,11 @@ build_signed_apk:
       - .gradle/wrapper/
       - .android-sdk/
   script:
-    - bash ci/build-android.sh
+    - |
+      if [[ "$[[ inputs.android_build_mode ]]" == "live-apk-only" ]]; then
+        export BUILD_AAB=false MELKIT_LIVE_ADS=true
+      fi
+      bash ci/build-android.sh
   artifacts:
     name: "MelKit-${CI_PIPELINE_IID}-${CI_COMMIT_SHORT_SHA}"
     when: on_success
